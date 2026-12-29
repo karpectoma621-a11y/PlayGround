@@ -24,7 +24,7 @@ let scene,camera,renderer,clock,worldGroup,water,gunGroup=null;
 let bots=[], projectiles=[], keys={}, started=false, paused=false, ended=false;
 let yaw=0,pitch=0,moveX=0,moveZ=0,health=100,playerScore=0,botScore=0;
 let ammo, reserve, lastFire=0, reloading=false, reloadAt=0, roundEnd=180, roundStart=0;
-let aimLocked=false, joy={x:0,y:0};
+let aimLocked=false, joy={x:0,y:0}, firing=false, touchAim={active:false,x:0,y:0}, lookBob=0;
 
 function mat(color,rough=.7,metal=0){return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal})}
 function box(parent,x,y,z,w,h,d,material,opts={}){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);if(opts.rot)m.rotation.set(...opts.rot);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
@@ -33,12 +33,14 @@ function cylinder(parent,x,y,z,r,h,material,rot=[0,0,0],segments=24){const m=new
 function group(parent,x=0,y=0,z=0){const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);return g}
 
 function init(){
-  scene=new THREE.Scene();scene.background=new THREE.Color(0x75c9df);scene.fog=new THREE.Fog(0x75c9df,28,75);
-  camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,160);camera.position.set(0,1.7,20);camera.rotation.order='YXZ';
-  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;$('#game').appendChild(renderer.domElement);
-  scene.add(new THREE.HemisphereLight(0xcceeff,0x6a8050,2.1));const sun=new THREE.DirectionalLight(0xfff1c4,3);sun.position.set(-25,35,18);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=sun.shadow.camera.bottom=-35;sun.shadow.camera.right=sun.shadow.camera.top=35;scene.add(sun);
-  buildMenu();buildWorld();bindEvents();clock=new THREE.Clock();animate();
+  scene=new THREE.Scene();scene.background=new THREE.Color(0x82c9dc);scene.fog=new THREE.FogExp2(0x82c9dc,.0085);
+  camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,180);camera.position.set(0,1.7,20);camera.rotation.order='YXZ';
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<900?1.5:2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.outputColorSpace=THREE.SRGBColorSpace;$('#game').appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xd9f4ff,0x718b66,2.35));const sun=new THREE.DirectionalLight(0xfff2d2,3.6);sun.position.set(-18,38,20);sun.castShadow=true;sun.shadow.mapSize.set(innerWidth<900?1024:2048,innerWidth<900?1024:2048);sun.shadow.camera.left=sun.shadow.camera.bottom=-40;sun.shadow.camera.right=sun.shadow.camera.top=40;sun.shadow.bias=-.00025;scene.add(sun);
+  addResize();buildMenu();buildWorld();bindEvents();clock=new THREE.Clock();animate();
 }
+
+function addResize(){addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<900?1.5:2));renderer.setSize(innerWidth,innerHeight)})}
 
 function weaponSVG(w){return `<svg viewBox="0 0 100 44" aria-hidden="true"><path d="M17 23h44l12-8h16v10H72l-8 7H35l-6 9H19l8-13H17z" fill="${w.color}" stroke="${w.accent}" stroke-width="3"/><path d="M34 31h16l-5 10H28z" fill="#17394a"/><circle cx="75" cy="19" r="8" fill="${w.accent}" opacity=".9"/></svg>`}
 
@@ -111,8 +113,14 @@ function bindEvents(){
   $('#play-button').onclick=startGame;$('#pause-button').onclick=togglePause;$('#resume-button').onclick=togglePause;$('#quit-button').onclick=showMenu;$('#end-menu-button').onclick=showMenu;$('#rematch-button').onclick=()=>startGame(true);$('#sound-toggle').onclick=e=>e.currentTarget.classList.toggle('muted');
   addEventListener('keydown',onKeyDown);addEventListener('keyup',e=>keys[e.code]=false);addEventListener('mousemove',onMouseMove);renderer.domElement.addEventListener('mousedown',e=>{if(e.button===0)fire()});
   addEventListener('contextmenu',e=>e.preventDefault());
-  const joyEl=$('#joystick'),knob=$('.joy-knob');const updateJoy=e=>{const r=joyEl.getBoundingRect?joyEl.getBoundingClientRect():{left:0,top:0,width:104,height:104};const t=e.touches?.[0];if(!t)return;let dx=t.clientX-(r.left+r.width/2),dy=t.clientY-(r.top+r.height/2);const d=Math.hypot(dx,dy)||1,m=Math.min(38,d/2);dx=dx/d*m;dy=dy/d*m;knob.style.transform=`translate(${dx}px,${dy}px)`;joy.x=dx/38;joy.y=dy/38};joyEl.addEventListener('touchstart',updateJoy,{passive:true});joyEl.addEventListener('touchmove',updateJoy,{passive:true});joyEl.addEventListener('touchend',()=>{joy.x=joy.y=0;knob.style.transform=''},{passive:true});
-  $('#mobile-fire').addEventListener('touchstart',e=>{e.preventDefault();fire()},{passive:false});$('#mobile-reload').onclick=reload;
+  const joyEl=$('#joystick'),knob=$('.joy-knob');let joyTouchId=null;
+  const updateJoy=e=>{const r=joyEl.getBoundingClientRect();const t=[...e.touches].find(x=>x.identifier===joyTouchId)||e.touches[0];if(!t)return;let dx=t.clientX-(r.left+r.width/2),dy=t.clientY-(r.top+r.height/2);const d=Math.hypot(dx,dy)||1,m=Math.min(38,d/2);dx=dx/d*m;dy=dy/d*m;knob.style.transform=`translate(${dx}px,${dy}px)`;joy.x=dx/38;joy.y=dy/38};
+  joyEl.addEventListener('touchstart',e=>{e.preventDefault();joyTouchId=e.changedTouches[0].identifier;updateJoy(e)},{passive:false});joyEl.addEventListener('touchmove',e=>{e.preventDefault();updateJoy(e)},{passive:false});joyEl.addEventListener('touchend',e=>{if([...e.changedTouches].some(t=>t.identifier===joyTouchId)){joyTouchId=null;joy.x=joy.y=0;knob.style.transform=''}},{passive:true});joyEl.addEventListener('touchcancel',()=>{joyTouchId=null;joy.x=joy.y=0;knob.style.transform=''},{passive:true});
+  const fireButton=$('#mobile-fire');fireButton.addEventListener('touchstart',e=>{e.preventDefault();firing=true;fire()},{passive:false});fireButton.addEventListener('touchend',()=>firing=false,{passive:true});fireButton.addEventListener('touchcancel',()=>firing=false,{passive:true});$('#mobile-reload').onclick=reload;
+  let aimTouchId=null;
+  renderer.domElement.addEventListener('touchstart',e=>{if(!started||paused)return;for(const t of e.changedTouches){if(t.clientX>innerWidth*.32){aimTouchId=t.identifier;touchAim.active=true;touchAim.x=t.clientX;touchAim.y=t.clientY;break}}},{passive:true});
+  renderer.domElement.addEventListener('touchmove',e=>{if(!touchAim.active)return;e.preventDefault();for(const t of e.changedTouches){if(t.identifier===aimTouchId){const dx=t.clientX-touchAim.x,dy=t.clientY-touchAim.y;touchAim.x=t.clientX;touchAim.y=t.clientY;yaw-=dx*.0042;pitch-=dy*.0042;pitch=Math.max(-1.25,Math.min(1.25,pitch));camera.rotation.set(pitch,yaw,0)}}},{passive:false});
+  renderer.domElement.addEventListener('touchend',e=>{if([...e.changedTouches].some(t=>t.identifier===aimTouchId)){aimTouchId=null;touchAim.active=false}},{passive:true});
 }
 
 function startGame(rematch=false){
@@ -155,6 +163,7 @@ function botUpdate(bot,dt,t){const u=bot.userData;if(!u.alive){u.respawn-=dt;if(
 function botShoot(bot,dir){const b=new THREE.Mesh(new THREE.SphereGeometry(.06,7,5),new THREE.MeshBasicMaterial({color:0xff776f}));b.position.copy(bot.position).add(new THREE.Vector3(0,1.15,.5));b.userData={vel:dir.multiplyScalar(18+Math.random()*4),life:1.6,damage:4,player:false};scene.add(b);projectiles.push(b)}
 
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock?.getDelta?.()||.016,.05),t=clock?.elapsedTime||performance.now()/1000;if(started&&!paused&&!ended){
+  if(firing)fire();
   let fx=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x,fz=(keys.KeyS?1:0)-(keys.KeyW?1:0)+joy.y;
   const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));camera.position.addScaledVector(forward,-fz*dt*7).addScaledVector(right,fx*dt*7);camera.position.x=Math.max(-22,Math.min(22,camera.position.x));camera.position.z=Math.max(-22,Math.min(22,camera.position.z));
   if(keys.Space&&camera.position.y<=1.71)camera.position.y=2.15;else if(camera.position.y>1.7)camera.position.y=Math.max(1.7,camera.position.y-dt*4);
