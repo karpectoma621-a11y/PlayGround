@@ -25,18 +25,20 @@ let bots=[], projectiles=[], keys={}, started=false, paused=false, ended=false;
 let yaw=0,pitch=0,moveX=0,moveZ=0,health=100,playerScore=0,botScore=0;
 let ammo, reserve, lastFire=0, reloading=false, reloadAt=0, roundEnd=180, roundStart=0;
 let aimLocked=false, joy={x:0,y:0}, firing=false, touchAim={active:false,x:0,y:0}, lookBob=0;
+let splashes=[],waterDroplets=[],effects=[],skyLight,sunLight;
 
 function mat(color,rough=.7,metal=0){return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal})}
+function physicalMat(color,rough=.45,metal=0,opts={}){return new THREE.MeshPhysicalMaterial({color,roughness:rough,metalness:metal,clearcoat:opts.clearcoat??0.15,clearcoatRoughness:opts.clearcoatRoughness??.35,envMapIntensity:opts.envMapIntensity??.65,transmission:opts.transmission??0})}
 function box(parent,x,y,z,w,h,d,material,opts={}){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);if(opts.rot)m.rotation.set(...opts.rot);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
 function sphere(parent,x,y,z,r1,r2,r3,material,seg=20){const m=new THREE.Mesh(new THREE.SphereGeometry(1,seg,seg/1.5|0),material);m.position.set(x,y,z);m.scale.set(r1,r2,r3);m.castShadow=true;parent.add(m);return m}
 function cylinder(parent,x,y,z,r,h,material,rot=[0,0,0],segments=24){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,segments),material);m.position.set(x,y,z);m.rotation.set(...rot);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
 function group(parent,x=0,y=0,z=0){const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);return g}
 
 function init(){
-  scene=new THREE.Scene();scene.background=new THREE.Color(0x82c9dc);scene.fog=new THREE.FogExp2(0x82c9dc,.0085);
-  camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,180);camera.position.set(0,1.7,20);camera.rotation.order='YXZ';
-  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<900?1.5:2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.outputColorSpace=THREE.SRGBColorSpace;$('#game').appendChild(renderer.domElement);
-  scene.add(new THREE.HemisphereLight(0xd9f4ff,0x718b66,2.35));const sun=new THREE.DirectionalLight(0xfff2d2,3.6);sun.position.set(-18,38,20);sun.castShadow=true;sun.shadow.mapSize.set(innerWidth<900?1024:2048,innerWidth<900?1024:2048);sun.shadow.camera.left=sun.shadow.camera.bottom=-40;sun.shadow.camera.right=sun.shadow.camera.top=40;sun.shadow.bias=-.00025;scene.add(sun);
+  scene=new THREE.Scene();scene.background=new THREE.Color(0x87bfcf);scene.fog=new THREE.FogExp2(0x9ac8cf,.0064);
+  camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.05,220);camera.position.set(0,1.7,20);camera.rotation.order='YXZ';
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<900?1.35:2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.outputColorSpace=THREE.SRGBColorSpace;$('#game').appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xe6f7ff,0x557151,1.8));sunLight=new THREE.DirectionalLight(0xfff2cf,4.2);sunLight.position.set(-24,42,28);sunLight.castShadow=true;sunLight.shadow.mapSize.set(innerWidth<900?1024:2048,innerWidth<900?1024:2048);sunLight.shadow.camera.left=sunLight.shadow.camera.bottom=-42;sunLight.shadow.camera.right=sunLight.shadow.camera.top=42;sunLight.shadow.bias=-.00018;sunLight.shadow.normalBias=.025;scene.add(sunLight);
   addResize();buildMenu();buildWorld();bindEvents();clock=new THREE.Clock();animate();
 }
 
@@ -55,29 +57,53 @@ function buildMenu(){
 function buildWorld(){
   if(worldGroup){scene.remove(worldGroup);worldGroup.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&!Array.isArray(o.material))o.material.dispose()})}
   worldGroup=new THREE.Group();scene.add(worldGroup);bots=[];
-  const sand=mat(selectedMap===1?0xd8c181:0x58b8ca,.8);const base=cylinder(worldGroup,0,-.48,0,48,.8,mat(selectedMap===3?0x2fb6a5:0x4db4c8,.55),[0,0,0],64);base.receiveShadow=true;
-  water=new THREE.Mesh(new THREE.CircleGeometry(55,64),new THREE.MeshPhysicalMaterial({color:selectedMap===1?0x76bda9:0x37b7cf,roughness:.22,metalness:.05,transparent:true,opacity:.78,clearcoat:.7}));water.rotation.x=-Math.PI/2;water.position.y=-.08;worldGroup.add(water);
-  box(worldGroup,0,.04,0,48,.12,48,mat(selectedMap===1?0xe3dfbd:0xb6b7a2,.75));
-  buildArena();spawnBots();
+  const base=cylinder(worldGroup,0,-.58,0,48,.9,physicalMat(selectedMap===3?0x2c9388:selectedMap===1?0xcbbd80:0x55aab7,.72,.03),[0,0,0],64);base.receiveShadow=true;
+  water=new THREE.Mesh(new THREE.CircleGeometry(55,96),new THREE.MeshPhysicalMaterial({color:selectedMap===1?0x72bfae:0x2aa5bd,roughness:.16,metalness:.08,transparent:true,opacity:.82,clearcoat:1,clearcoatRoughness:.12,transmission:.12,envMapIntensity:1.15}));water.rotation.x=-Math.PI/2;water.position.y=-.105;worldGroup.add(water);
+  box(worldGroup,0,.04,0,48,.14,48,physicalMat(selectedMap===1?0xd9ca8c:selectedMap===4?0x7eb4c3:0xaeb39e,.72,.02));
+  addEnvironmentDetails();buildArena();spawnBots();
+}
+
+function addEnvironmentDetails(){
+  const trunk=physicalMat(0x73543a,.82),leaf=physicalMat(0x4f8350,.78);
+  for(const [x,z,s] of [[-34,-25,1.1],[34,-25,.9],[-36,25,.85],[36,22,1.15]]){
+    cylinder(worldGroup,x,2,z,.35*s,4*s,trunk,[0,0,0],10);
+    for(let i=0;i<3;i++){sphere(worldGroup,x+(i-1)*.45,4.6+i*.35,z+(i%2)*.25,1.15*s,1.05*s,.9*s,leaf,12)}
+  }
+  for(let i=0;i<18;i++){
+    const x=-42+i*5,z=-30+(i%3)*2;
+    sphere(worldGroup,x,.22,z,.12,.09,.12,physicalMat(i%2?0xe6e0cc:0xf2c45a,.6),8);
+  }
 }
 
 function buildArena(){
   if(selectedMap===0){
-   for(const x of [-20,20])for(const z of [-18,18]){const g=group(worldGroup,x,0,z);box(g,0,2.2,0,7,4.4,7,mat(0xcbb38b,.8));for(const dx of [-2.8,2.8])cylinder(g,dx,5,0,.45,5,mat(0xe6d6ad,.8));box(g,0,7.2,0,8,1.1,8,mat(0xf0dfba,.8));}
-   box(worldGroup,0,1,-20,42,2,2,mat(0xe9c66a,.7));box(worldGroup,0,3,-21,44,1,1,mat(0x69b9ce,.5));
+    for(const x of [-20,20])for(const z of [-18,18]){
+      const g=group(worldGroup,x,0,z);box(g,0,2.2,0,7,4.4,7,physicalMat(0xbda67e,.88));
+      for(let row=0;row<4;row++)for(let col=-3;col<=3;col+=3)box(g,col,1+row*.9,-3.52,.018,.012,.018,physicalMat(0x7d6b50,.95));
+      for(const dx of [-2.8,2.8]){cylinder(g,dx,5,0,.45,5,physicalMat(0xe0c997,.78),[0,0,0],16);cylinder(g,dx,7.55,0,.62,.25,physicalMat(0x6aa9a7,.5),[0,0,0],16)}
+      box(g,0,7.2,0,8,1.1,8,physicalMat(0xe3cca1,.78));box(g,0,8.05,0,6.8,.45,6.8,physicalMat(0xf0dfba,.7));
+    }
+    box(worldGroup,0,1,-20,42,2,2,physicalMat(0xe1bb67,.7));box(worldGroup,0,3,-21,44,1,1,physicalMat(0x69b9ce,.35));
+    for(let i=-18;i<=18;i+=6){cylinder(worldGroup,i,.55,-21,.13,1.1,physicalMat(0xf1eee0,.45),[0,0,0],12);for(let j=0;j<6;j++){const a=j*Math.PI/3;sphere(worldGroup,i+Math.cos(a)*.22,1.18,-21+Math.sin(a)*.22,.07,.12,.07,physicalMat(0x8ce2ee,.3),8)}}
   }else if(selectedMap===1){
-   box(worldGroup,0,.08,0,38,.12,28,mat(0xe7d28f,.8));box(worldGroup,0,-.02,0,31,.28,21,mat(0x6bc4ce,.35));for(const x of [-15,15])for(const z of [-10,10])box(worldGroup,x,.65,z,3,1.3,3,mat(0xf3eee0,.72));
-   for(let i=-9;i<=9;i+=6)box(worldGroup,i,1.2,-14,.8,2.4,.8,mat(0x4f9b6a,.7));
+    box(worldGroup,0,.08,0,38,.12,28,physicalMat(0xe4d69f,.78));box(worldGroup,0,-.02,0,31,.28,21,physicalMat(0x5fbfd1,.22,.02,{clearcoat:.8}));
+    for(const x of [-15,15])for(const z of [-10,10]){box(worldGroup,x,.65,z,3,1.3,3,physicalMat(0xf3eee0,.72));box(worldGroup,x,1.32,z,2.2,.08,2.2,physicalMat(0xd2ede4,.5))}
+    for(let i=-9;i<=9;i+=6){box(worldGroup,i,1.2,-14,.8,2.4,.8,physicalMat(0x4f9b6a,.7));sphere(worldGroup,i,2.55,-14,.9,.55,.9,physicalMat(0x61b96e,.65),12)}
+    box(worldGroup,0,.1,14,14,.22,3,physicalMat(0xe89c72,.7));for(let i=-5;i<=5;i+=5)cylinder(worldGroup,i,1.05,14,.7,.12,physicalMat(0xf7eee1,.5),[0,0,0],18);
   }else if(selectedMap===2){
-   box(worldGroup,0,.3,0,44,.7,14,mat(0x8d6d48,.8));box(worldGroup,0,1.1,-8,44,.2,1,mat(0xe8ddd0,.7));for(let i=-18;i<=18;i+=6)cylinder(worldGroup,i,2.4,-2,.8,4,mat(0x5a9eae,.7));
+    box(worldGroup,0,.3,0,44,.7,14,physicalMat(0x7e6041,.82));for(let z=-6;z<=6;z+=2)box(worldGroup,0,.68,z,44,.09,.05,physicalMat(0xe9d4a7,.75));
+    box(worldGroup,0,1.1,-8,44,.2,1,physicalMat(0xe8ddd0,.7));for(let i=-18;i<=18;i+=6){cylinder(worldGroup,i,2.4,-2,.8,4,physicalMat(0x3e7f91,.68),[0,0,0],16);box(worldGroup,i,4.55,-2,1.8,.12,.15,physicalMat(0xf4eee2,.6))}
+    for(const z of [-11,11])for(let i=-20;i<=20;i+=8)cylinder(worldGroup,i,.8,z,.12,1.6,physicalMat(0x263f48,.5),[0,0,0],12);
   }else if(selectedMap===3){
-   cylinder(worldGroup,-12,.4,-5,7,.7,mat(0x7fc5a1,.8));cylinder(worldGroup,13,.4,8,5,.7,mat(0x9bd49b,.8));for(let i=-2;i<3;i++)box(worldGroup,i*7,1.5,0,4,3,4,mat(0xd1b47e,.8));
+    cylinder(worldGroup,-12,.4,-5,7,.7,physicalMat(0x72ad76,.82));cylinder(worldGroup,13,.4,8,5,.7,physicalMat(0x91c27d,.82));
+    for(let i=-2;i<3;i++)box(worldGroup,i*7,1.5,0,4,3,4,physicalMat(0xb99a64,.78));
+    for(const [x,z,s] of [[-18,12,1.7],[18,-10,2.1],[-2,17,1.25],[7,-15,1.5]]){sphere(worldGroup,x,.8,z,s,1.2*s,s,physicalMat(0x6f9b70,.85),12);sphere(worldGroup,x+s*.35,2,z,s*.35,.7*s,s*.35,physicalMat(0x78a95e,.7),10)}
   }else if(selectedMap===4){
-   for(let i=-15;i<=15;i+=10){box(worldGroup,i,2,-8,3.5,4,3.5,mat(i%20?0xf08a6e:0x75b9d1,.6));for(let y=1;y<4;y++)box(worldGroup,i,y,-10.2,4,.35,1,mat(0xeff7ed,.7));}
-   box(worldGroup,0,.25,12,38,.5,6,mat(0xeabd72,.7));
+    for(let i=-15;i<=15;i+=10){const c=i%20?0xf08a6e:0x75b9d1;box(worldGroup,i,2,-8,3.5,4,3.5,physicalMat(c,.38,.03));for(let y=1;y<4;y++)box(worldGroup,i,y,-10.2,4,.35,1,physicalMat(0xeff7ed,.52));cylinder(worldGroup,i,4.2,-8,1.8,.3,physicalMat(c,.35),[0,0,0],18)}
+    box(worldGroup,0,.25,12,38,.5,6,physicalMat(0xeabd72,.7));for(let i=-16;i<=16;i+=8)cylinder(worldGroup,i,.45,12,1.2,.28,physicalMat(i%16?0x77b9d2:0xf0c66c,.35),[0,0,0],18);
   }else{
-   for(let i=-18;i<=18;i+=9){cylinder(worldGroup,i,1.5,0,2.5,3,mat(i%18?0xf1cf64:0x74a9d5,.6));box(worldGroup,i,3,0,5,.8,5,mat(0xf4ece0,.7));}
-   box(worldGroup,0,.5,-16,30,1,4,mat(0xf3a2a1,.7));
+    for(let i=-18;i<=18;i+=9){cylinder(worldGroup,i,1.5,0,2.5,3,physicalMat(i%18?0xf1cf64:0x74a9d5,.58,.02));box(worldGroup,i,3,0,5,.8,5,physicalMat(0xf4ece0,.66));sphere(worldGroup,i,3.55,0,1.15,.7,1.15,physicalMat(i%18?0xe66d72:0x65bfc8,.55),14)}
+    box(worldGroup,0,.5,-16,30,1,4,physicalMat(0xf3a2a1,.7));for(let i=-12;i<=12;i+=6)box(worldGroup,i,1.05,-16,3,.12,2.2,physicalMat(0xffe7ad,.55));
   }
 }
 
