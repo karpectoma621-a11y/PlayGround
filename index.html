@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#071e31" />
+  <title>Splashdown — Summer Skirmish</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game"></div>
+  <div class="vignette"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Splashdown home"><span class="brand-mark">S</span><span>SPLASH<span class="brand-light">DOWN</span></span></a>
+    <div class="top-center"><span class="live-dot"></span> SUMMER SKIRMISH <span class="top-divider">/</span> <span id="top-map">CASTLE COVE</span></div>
+    <button id="sound-toggle" class="sound-btn" aria-label="Toggle sound"><span class="sound-icon">♫</span><span>SOUND ON</span></button>
+  </header>
+
+  <main id="menu" class="menu-screen">
+    <section class="hero-copy">
+      <div class="eyebrow"><span class="eyebrow-line"></span> THE SUN'S OUT. SO ARE THE BLASTERS.</div>
+      <h1>MAKE<br><span>A</span> <em>SPLASH.</em></h1>
+      <p class="hero-sub">The neighborhood's gone full water warfare.<br>Pick your gear. Claim the pool. Stay soaked.</p>
+      <div class="hero-actions">
+        <button id="play-button" class="play-button"><span>JUMP IN</span><span class="play-arrow">↗</span></button>
+        <div class="play-note"><span class="keycap">W A S D</span> TO MOVE <i>·</i> <span class="mouse-glyph">◎</span> TO AIM</div>
+      </div>
+    </section>
+
+    <section class="selection-panel">
+      <div class="section-heading"><div><span class="section-index">01</span><h2>CHOOSE YOUR ARENA</h2></div><span class="section-note">6 SUN-SOAKED BATTLEGROUNDS</span></div>
+      <div class="map-grid" id="map-grid"></div>
+      <div class="loadout-heading"><div><span class="section-index">02</span><h2>LOCK IN YOUR LOADOUT</h2></div><span id="weapon-count" class="section-note">6 WATER BLASTERS</span></div>
+      <div class="weapon-row" id="weapon-row"></div>
+      <div class="panel-foot"><span><span class="tiny-sun">✳</span> NO ELIMINATIONS. JUST BRAGGING RIGHTS.</span><span>BEST OF 3 MINUTES</span></div>
+    </section>
+    <div class="hero-stamp"><span>01</span><i></i><span>SUMMER<br>NEVER ENDS</span></div>
+  </main>
+
+  <div id="hud" class="hud hidden">
+    <div class="hud-top-left"><div class="round-pill"><span class="live-dot"></span> LIVE ROUND <span id="round-clock">03:00</span></div><div class="arena-label"><span class="arena-icon">⌖</span><span id="hud-map">CASTLE COVE</span></div></div>
+    <div class="scoreboard"><div class="team-score"><span class="score-label">YOU</span><strong id="player-score">00</strong></div><div class="score-separator">:</div><div class="team-score rival"><span class="score-label">RIVALS</span><strong id="bot-score">00</strong></div></div>
+    <div class="hud-top-right"><button id="pause-button" class="pause-btn"><span>Ⅱ</span> PAUSE</button></div>
+    <div class="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="hit-marker" class="hit-marker">✳</div>
+    <div id="incoming" class="incoming"></div>
+    <div class="hud-bottom-left"><div class="health-head"><span>SOAK METER</span><span id="health-value">100%</span></div><div class="health-track"><div id="health-bar"></div><span class="health-glint"></span></div><div class="health-caption">STAY DRY. STAY IN IT.</div></div>
+    <div class="weapon-hud"><div class="weapon-mini" id="weapon-mini"></div><div class="weapon-info"><span class="weapon-tag">EQUIPPED BLASTER</span><strong id="hud-weapon">THE SPRITZ</strong><div class="ammo-line"><span id="ammo-current">18</span><span class="ammo-slash">/</span><span id="ammo-total">72</span><span class="ammo-caption">DROPS</span><span id="reload-label"></span></div></div><div class="weapon-switch" id="weapon-switch"></div></div>
+    <div class="controls-hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE</span><i>·</i><span><kbd>SPACE</kbd> HOP</span><i>·</i><span><kbd>R</kbd> REFILL</span><i>·</i><span><kbd>1–6</kbd> SWAP</span></div>
+    <div class="water-damage" id="damage-overlay"></div>
+    <div class="mobile-controls" id="mobile-controls"><div id="joystick" class="joystick"><div class="joy-knob"></div></div><button id="mobile-fire" class="mobile-fire">SPLASH!</button><button id="mobile-reload" class="mobile-reload">↻</button></div>
+  </div>
+
+  <div id="pause-overlay" class="modal hidden"><div class="modal-card"><span class="modal-kicker">TIME OUT!</span><h2>TAKE A BREATHER.</h2><p>The water fight can wait. Your rivals can't aim straight anyway.</p><button id="resume-button" class="play-button"><span>BACK IN</span><span class="play-arrow">↗</span></button><button id="quit-button" class="text-button">BACK TO THE BEACH</button></div></div>
+  <div id="end-overlay" class="modal hidden"><div class="modal-card"><span class="modal-kicker" id="end-kicker">ROUND COMPLETE</span><h2 id="end-title">YOU'RE THE<br><em>BIG SPLASH.</em></h2><p id="end-copy">The pool belongs to you. For now.</p><div class="end-stats"><div><strong id="end-player-score">00</strong><span>YOUR HITS</span></div><div><strong id="end-bot-score">00</strong><span>RIVAL HITS</span></div></div><button id="rematch-button" class="play-button"><span>RUN IT BACK</span><span class="play-arrow">↗</span></button><button id="end-menu-button" class="text-button">CHANGE ARENA</button></div></div>
+  <div id="toast" class="toast"></div>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
